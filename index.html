@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Шлагбаум</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg:       #0d0f12;
+      --surface:  #161a1f;
+      --border:   #232830;
+      --accent:   #4f8ef7;
+      --accent2:  #2563d4;
+      --success:  #22c55e;
+      --error:    #ef4444;
+      --text:     #f0f2f5;
+      --muted:    #6b7280;
+      --radius:   24px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, 'SF Pro Display', 'Segoe UI', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior: none;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      padding: 32px 24px;
+      padding-bottom: calc(32px + env(safe-area-inset-bottom));
+      gap: 0;
+    }
+
+    /* ── Иконка шлагбаума ── */
+    .gate-icon {
+      position: relative;
+      width: 80px;
+      height: 80px;
+      margin-bottom: 28px;
+    }
+
+    .gate-icon svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ── Заголовок ── */
+    .title {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 8px;
+      text-align: center;
+    }
+
+    .subtitle {
+      font-size: 15px;
+      color: var(--muted);
+      text-align: center;
+      margin-bottom: 52px;
+      line-height: 1.5;
+    }
+
+    /* ── Главная кнопка ── */
+    .btn-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 320px;
+    }
+
+    /* Пульсирующее кольцо */
+    .pulse-ring {
+      position: absolute;
+      inset: -12px;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      opacity: 0;
+      pointer-events: none;
+      transition: none;
+    }
+
+    .btn-wrap:not(.loading):not(.success):not(.error) .pulse-ring {
+      animation: pulse 2.5s ease-out infinite;
+    }
+
+    @keyframes pulse {
+      0%   { opacity: 0.5; transform: scale(0.92); }
+      100% { opacity: 0;   transform: scale(1.12); }
+    }
+
+    .btn {
+      width: 100%;
+      height: 72px;
+      border: none;
+      border-radius: var(--radius);
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.3s ease;
+      box-shadow: 0 8px 32px rgba(79, 142, 247, 0.35);
+      -webkit-tap-highlight-color: transparent;
+      outline: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+      box-shadow: 0 4px 16px rgba(79, 142, 247, 0.25);
+    }
+
+    .btn.loading {
+      background: linear-gradient(135deg, #374151 0%, #1f2937 100%);
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    .btn.success {
+      background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+      box-shadow: 0 8px 32px rgba(34, 197, 94, 0.35);
+    }
+
+    .btn.error {
+      background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+      box-shadow: 0 8px 32px rgba(239, 68, 68, 0.3);
+    }
+
+    /* Shimmer при загрузке */
+    .btn.loading::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.06) 50%, transparent 100%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+    }
+
+    @keyframes shimmer {
+      0%   { background-position: -200% 0; }
+      100% { background-position:  200% 0; }
+    }
+
+    .btn-icon { font-size: 22px; transition: transform 0.3s ease; }
+    .btn.loading .btn-icon { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .btn-label { transition: opacity 0.2s; }
+
+    /* ── Статус под кнопкой ── */
+    .status {
+      margin-top: 20px;
+      height: 20px;
+      font-size: 14px;
+      color: var(--muted);
+      text-align: center;
+      transition: opacity 0.3s;
+      opacity: 0;
+    }
+
+    .status.visible { opacity: 1; }
+    .status.ok   { color: var(--success); }
+    .status.fail { color: var(--error); }
+
+    /* ── Последнее открытие ── */
+    .last-open {
+      margin-top: 40px;
+      padding: 14px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 320px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+
+    .last-open.visible { opacity: 1; }
+
+    .last-open-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      flex-shrink: 0;
+    }
+
+    .last-open-text {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .last-open-text strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Иконка -->
+  <div class="gate-icon">
+    <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <!-- Столб -->
+      <rect x="8" y="20" width="10" height="48" rx="4" fill="#232830"/>
+      <!-- Перекладина шлагбаума -->
+      <rect id="barrier-arm" x="18" y="28" width="50" height="8" rx="4" fill="#4f8ef7" transform-origin="18 32"/>
+      <!-- Красные полосы -->
+      <rect x="28" y="28" width="8" height="8" rx="0" fill="#ef4444" opacity="0.7"/>
+      <rect x="44" y="28" width="8" height="8" rx="0" fill="#ef4444" opacity="0.7"/>
+      <rect x="60" y="28" width="8" height="8" rx="0" fill="#ef4444" opacity="0.7"/>
+      <!-- Противовес -->
+      <rect x="4" y="28" width="4" height="14" rx="2" fill="#6b7280"/>
+    </svg>
+  </div>
+
+  <h1 class="title">Шлагбаум</h1>
+  <p class="subtitle">Интеллект Парк</p>
+
+  <div class="btn-wrap" id="btnWrap">
+    <div class="pulse-ring"></div>
+    <button class="btn" id="openBtn" onclick="openGate()">
+      <span class="btn-icon" id="btnIcon">🚗</span>
+      <span class="btn-label" id="btnLabel">Открыть</span>
+    </button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="last-open" id="lastOpen">
+    <div class="last-open-dot"></div>
+    <div class="last-open-text">
+      Последнее открытие:<br>
+      <strong id="lastOpenTime">—</strong>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    // Применяем цвета из темы TG если есть
+    if (tg.colorScheme === 'light') {
+      document.documentElement.style.setProperty('--bg', '#f5f7fa');
+      document.documentElement.style.setProperty('--surface', '#ffffff');
+      document.documentElement.style.setProperty('--text', '#0d0f12');
+      document.documentElement.style.setProperty('--border', '#e5e7eb');
+    }
+
+    let lastOpenTime = localStorage.getItem('lastOpen');
+    if (lastOpenTime) {
+      document.getElementById('lastOpenTime').textContent = lastOpenTime;
+      document.getElementById('lastOpen').classList.add('visible');
+    }
+
+    // Анимация подъёма шлагбаума
+    function animateBarrierUp() {
+      const arm = document.getElementById('barrier-arm');
+      arm.style.transition = 'transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1)';
+      arm.style.transform = 'rotate(-75deg)';
+    }
+
+    function animateBarrierDown() {
+      const arm = document.getElementById('barrier-arm');
+      arm.style.transition = 'transform 0.5s ease-in';
+      arm.style.transform = 'rotate(0deg)';
+    }
+
+    function setStatus(text, cls) {
+      const el = document.getElementById('status');
+      el.textContent = text;
+      el.className = 'status visible ' + (cls || '');
+    }
+
+    async function openGate() {
+      const btn   = document.getElementById('openBtn');
+      const icon  = document.getElementById('btnIcon');
+      const label = document.getElementById('btnLabel');
+      const wrap  = document.getElementById('btnWrap');
+
+      if (btn.classList.contains('loading')) return;
+
+      // Состояние: загрузка
+      btn.classList.add('loading');
+      wrap.classList.add('loading');
+      icon.textContent = '⏳';
+      label.textContent = 'Открываю…';
+      setStatus('Отправляю команду…');
+
+      tg.HapticFeedback.impactOccurred('medium');
+
+      try {
+        // Отправляем данные боту через Telegram WebApp API
+        tg.sendData('open_gate');
+
+        // Симулируем ожидание (бот пришлёт результат отдельным сообщением)
+        await new Promise(r => setTimeout(r, 2000));
+
+        // Успех
+        btn.classList.remove('loading');
+        btn.classList.add('success');
+        wrap.classList.remove('loading');
+        icon.textContent = '✅';
+        label.textContent = 'Открыто!';
+        setStatus('Шлагбаум открывается', 'ok');
+        animateBarrierUp();
+        tg.HapticFeedback.notificationOccurred('success');
+
+        // Сохраняем время
+        const now = new Date().toLocaleString('ru-RU', {
+          day: '2-digit', month: '2-digit',
+          hour: '2-digit', minute: '2-digit'
+        });
+        localStorage.setItem('lastOpen', now);
+        document.getElementById('lastOpenTime').textContent = now;
+        document.getElementById('lastOpen').classList.add('visible');
+
+        // Через 3 сек — возврат к исходному состоянию
+        setTimeout(() => {
+          btn.classList.remove('success');
+          icon.textContent = '🚗';
+          label.textContent = 'Открыть';
+          setStatus('');
+          animateBarrierDown();
+        }, 3000);
+
+      } catch (e) {
+        btn.classList.remove('loading');
+        btn.classList.add('error');
+        wrap.classList.remove('loading');
+        icon.textContent = '❌';
+        label.textContent = 'Ошибка';
+        setStatus('Попробуй ещё раз', 'fail');
+        tg.HapticFeedback.notificationOccurred('error');
+
+        setTimeout(() => {
+          btn.classList.remove('error');
+          icon.textContent = '🚗';
+          label.textContent = 'Открыть';
+          setStatus('');
+        }, 3000);
+      }
+    }
+  </script>
+</body>
+</html>
